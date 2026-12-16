@@ -1,11 +1,21 @@
 workflows:
-  ios-workflow:
+  ios-build:
     name: iOS Build
     instance_type: mac_mini_m1
     max_build_duration: 60
     environment:
-      xcode: latest
-      node: 20
+      vars:
+        XCODE_WORKSPACE: "ios/App/App.xcworkspace"
+        XCODE_SCHEME: "App"
+      node: 20.19.0
+      xcode: 16.2
+      cocoapods: default
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
     scripts:
       - name: Install dependencies
         script: |
@@ -13,5 +23,20 @@ workflows:
       - name: Build web app
         script: |
           npm run build
+      - name: Sync Capacitor iOS
+        script: |
+          npx cap sync ios
+      - name: Install CocoaPods
+        script: |
+          cd ios/App && pod install --repo-update
+      - name: Build unsigned IPA
+        script: |
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -allowProvisioningUpdates
+          mkdir -p Payload
+          cp -r build/Release-iphoneos/App.app Payload/
+          zip -r App-unsigned.ipa Payload
+          mkdir -p ../../build-ios
+          cp App-unsigned.ipa ../../build-ios/
     artifacts:
-      - build/**
+      - build-ios/*.ipa
